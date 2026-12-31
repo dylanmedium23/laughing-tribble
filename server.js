@@ -2,7 +2,10 @@ import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
-import { TikTokLiveConnection } from 'tiktok-live-connector';
+import { TikTokLiveConnection, RoomIdRouteConfig } from 'tiktok-live-connector';
+
+// Désactive le fallback payant EulerStream pour le Room ID
+RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = true;
 
 const app = express();
 app.use(cors());
@@ -24,9 +27,14 @@ app.get('/', (req, res) => {
 io.on('connection', (socket) => {
   console.log('Interface connectée :', socket.id);
 
-  socket.on('connect_tiktok', (username) => {
-    const cleanUser = String(username || '').replace('@', '').trim();
-    if (!cleanUser) return;
+  socket.on('connect_tiktok', (payload) => {
+    // Supporte un simple string "@pseudo" OU un objet { username, roomId }
+    const rawUser = typeof payload === 'object' ? payload?.username : payload;
+    const rawRoomId = typeof payload === 'object' ? payload?.roomId : '';
+    const cleanUser = String(rawUser || '').replace('@', '').trim();
+    const cleanRoomId = String(rawRoomId || '').trim();
+
+    if (!cleanUser && !cleanRoomId) return;
 
     if (tiktokConnection) {
       try {
@@ -42,12 +50,17 @@ io.on('connection', (socket) => {
       options.signApiKey = process.env.SIGN_API_KEY.trim();
     }
 
-    tiktokConnection = new TikTokLiveConnection(cleanUser, options);
+    tiktokConnection = new TikTokLiveConnection(cleanUser || 'tiktok', options);
 
-    tiktokConnection.connect()
+    // Si un roomId manuel est fourni, on le passe directement à connect()
+    const connectPromise = cleanRoomId
+      ? tiktokConnection.connect(cleanRoomId)
+      : tiktokConnection.connect();
+
+    connectPromise
       .then((state) => {
-        console.log(`Connecté au live de @${cleanUser} (Room ID: ${state.roomId})`);
-        io.emit('tiktok_status', { connected: true, user: cleanUser });
+        console.log(`Connecté au live de @${cleanUser || 'live'} (Room ID: ${state.roomId})`);
+        io.emit('tiktok_status', { connected: true, user: cleanUser || state.roomId });
 
         tiktokConnection.fetchAvailableGifts()
           .then((giftList) => {
