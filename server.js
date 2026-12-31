@@ -86,10 +86,17 @@ io.on('connection', (socket) => {
       const user = data.user || data;
       const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
 
+      const commentText =
+        data.comment ||
+        data.content ||
+        data.text ||
+        data.msg ||
+        '';
+
       io.emit('tiktok_chat', {
         uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
         nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
-        comment: data.comment || '',
+        comment: commentText,
         followRole,
         isFollower: followRole > 0,
         profilePictureUrl: user.profilePictureUrl || data.profilePictureUrl || '',
@@ -101,16 +108,31 @@ io.on('connection', (socket) => {
       if (data.giftType === 1 && !data.repeatEnd) return;
 
       const user = data.user || data;
-      const gift = data.giftDetails || data;
+      const gift = data.giftDetails || data.extendedGiftInfo || data.gift || {};
       const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
-      const diamondCount = gift.diamondCount ?? data.diamondCount ?? 0;
-      const repeatCount = data.repeatCount || 1;
+
+      const giftName =
+        gift.giftName ||
+        gift.name ||
+        data.giftName ||
+        gift.describe ||
+        'Cadeau';
+
+      const diamondCount = Number(
+        gift.diamondCount ??
+        gift.diamond_count ??
+        data.diamondCount ??
+        data.diamond_count ??
+        0
+      );
+
+      const repeatCount = Number(data.repeatCount || data.comboCount || 1);
 
       io.emit('tiktok_gift', {
         uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
         nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
-        giftId: data.giftId ?? gift.id,
-        giftName: gift.giftName || data.giftName || 'Cadeau',
+        giftId: data.giftId ?? gift.id ?? giftName,
+        giftName,
         diamondCount,
         repeatCount,
         totalCoins: diamondCount * repeatCount,
