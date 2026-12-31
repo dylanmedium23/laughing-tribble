@@ -28,7 +28,6 @@ io.on('connection', (socket) => {
   console.log('Interface connectée :', socket.id);
 
   socket.on('connect_tiktok', (payload) => {
-    // Supporte un simple string "@pseudo" OU un objet { username, roomId }
     const rawUser = typeof payload === 'object' ? payload?.username : payload;
     const rawRoomId = typeof payload === 'object' ? payload?.roomId : '';
     const cleanUser = String(rawUser || '').replace('@', '').trim();
@@ -52,7 +51,6 @@ io.on('connection', (socket) => {
 
     tiktokConnection = new TikTokLiveConnection(cleanUser || 'tiktok', options);
 
-    // Si un roomId manuel est fourni, on le passe directement à connect()
     const connectPromise = cleanRoomId
       ? tiktokConnection.connect(cleanRoomId)
       : tiktokConnection.connect();
@@ -69,8 +67,8 @@ io.on('connection', (socket) => {
               .map((g) => ({
                 id: g.id,
                 name: g.name,
-                diamondCount: g.diamond_count || 0,
-                iconUrl: g.image?.url_list?.[0] || ''
+                diamondCount: g.diamond_count ?? g.diamondCount ?? 0,
+                iconUrl: g.image?.url_list?.[0] || g.icon?.url_list?.[0] || ''
               }))
               .sort((a, b) => a.diamondCount - b.diamondCount);
 
@@ -85,13 +83,16 @@ io.on('connection', (socket) => {
       });
 
     tiktokConnection.on('chat', (data) => {
+      const user = data.user || data;
+      const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
+
       io.emit('tiktok_chat', {
-        uniqueId: data.uniqueId,
-        nickname: data.nickname,
-        comment: data.comment,
-        followRole: data.followRole || 0,
-        isFollower: (data.followRole || 0) > 0,
-        profilePictureUrl: data.profilePictureUrl,
+        uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
+        nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
+        comment: data.comment || '',
+        followRole,
+        isFollower: followRole > 0,
+        profilePictureUrl: user.profilePictureUrl || data.profilePictureUrl || '',
         timestamp: Date.now()
       });
     });
@@ -99,16 +100,22 @@ io.on('connection', (socket) => {
     tiktokConnection.on('gift', (data) => {
       if (data.giftType === 1 && !data.repeatEnd) return;
 
+      const user = data.user || data;
+      const gift = data.giftDetails || data;
+      const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
+      const diamondCount = gift.diamondCount ?? data.diamondCount ?? 0;
+      const repeatCount = data.repeatCount || 1;
+
       io.emit('tiktok_gift', {
-        uniqueId: data.uniqueId,
-        nickname: data.nickname,
-        giftId: data.giftId,
-        giftName: data.giftName,
-        diamondCount: data.diamondCount || 0,
-        repeatCount: data.repeatCount || 1,
-        totalCoins: (data.diamondCount || 0) * (data.repeatCount || 1),
-        followRole: data.followRole || 0,
-        isFollower: (data.followRole || 0) > 0,
+        uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
+        nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
+        giftId: data.giftId ?? gift.id,
+        giftName: gift.giftName || data.giftName || 'Cadeau',
+        diamondCount,
+        repeatCount,
+        totalCoins: diamondCount * repeatCount,
+        followRole,
+        isFollower: followRole > 0,
         timestamp: Date.now()
       });
     });
