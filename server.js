@@ -82,10 +82,37 @@ io.on('connection', (socket) => {
         io.emit('tiktok_status', { connected: false, error: err.message });
       });
 
-    tiktokConnection.on('chat', (data) => {
-      const user = data.user || data;
+    // Helper pour extraire proprement l'utilisateur (compatible v1 & v2)
+    function extractUser(data) {
+      const user = data.user || data.common?.user || data;
       const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
+      const uniqueId =
+        user.uniqueId ||
+        user.displayId ||
+        data.uniqueId ||
+        user.idStr ||
+        user.userId ||
+        user.id ||
+        'inconnu';
+      const nickname =
+        user.nickname ||
+        data.nickname ||
+        user.displayId ||
+        user.uniqueId ||
+        'Inconnu';
 
+      return {
+        uniqueId: String(uniqueId),
+        nickname: String(nickname),
+        followRole,
+        isFollower: followRole > 0,
+        profilePictureUrl: user.profilePictureUrl || data.profilePictureUrl || ''
+      };
+    }
+
+    // Commentaires
+    tiktokConnection.on('chat', (data) => {
+      const u = extractUser(data);
       const commentText =
         data.comment ||
         data.content ||
@@ -94,22 +121,18 @@ io.on('connection', (socket) => {
         '';
 
       io.emit('tiktok_chat', {
-        uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
-        nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
+        ...u,
         comment: commentText,
-        followRole,
-        isFollower: followRole > 0,
-        profilePictureUrl: user.profilePictureUrl || data.profilePictureUrl || '',
         timestamp: Date.now()
       });
     });
 
+    // Cadeaux
     tiktokConnection.on('gift', (data) => {
       if (data.giftType === 1 && !data.repeatEnd) return;
 
-      const user = data.user || data;
+      const u = extractUser(data);
       const gift = data.giftDetails || data.extendedGiftInfo || data.gift || {};
-      const followRole = user.followInfo?.followStatus ?? data.followRole ?? 0;
 
       const giftName =
         gift.giftName ||
@@ -129,19 +152,38 @@ io.on('connection', (socket) => {
       const repeatCount = Number(data.repeatCount || data.comboCount || 1);
 
       io.emit('tiktok_gift', {
-        uniqueId: user.uniqueId || data.uniqueId || 'inconnu',
-        nickname: user.nickname || data.nickname || user.uniqueId || 'Inconnu',
+        ...u,
         giftId: data.giftId ?? gift.id ?? giftName,
         giftName,
         diamondCount,
         repeatCount,
         totalCoins: diamondCount * repeatCount,
-        followRole,
-        isFollower: followRole > 0,
         timestamp: Date.now()
       });
     });
 
+    // Nouveaux abonnés (Follows)
+    tiktokConnection.on('follow', (data) => {
+      const u = extractUser(data);
+      io.emit('tiktok_follow', {
+        ...u,
+        timestamp: Date.now()
+      });
+    });
+
+    // Tapotages (Likes)
+    tiktokConnection.on('like', (data) => {
+      const u = extractUser(data);
+      const likeCount = Number(data.likeCount ?? data.count ?? 1);
+      io.emit('tiktok_like', {
+        ...u,
+        likeCount,
+        totalLikeCount: Number(data.totalLikeCount ?? 0),
+        timestamp: Date.now()
+      });
+    });
+
+    // Fin du live
     tiktokConnection.on('streamEnd', () => {
       io.emit('tiktok_status', { connected: false, error: 'Le live est terminé.' });
     });
