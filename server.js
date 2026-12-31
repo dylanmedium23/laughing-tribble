@@ -29,18 +29,29 @@ io.on('connection', (socket) => {
     if (!cleanUser) return;
 
     if (tiktokConnection) {
-      tiktokConnection.disconnect();
+      try {
+        tiktokConnection.disconnect();
+      } catch (e) {
+        console.error('Erreur déconnexion précédente:', e);
+      }
+      tiktokConnection = null;
     }
 
-    tiktokConnection = new WebcastPushConnection(cleanUser);
+    const options = {};
+    if (process.env.SIGN_API_KEY) {
+      options.signApiKey = process.env.SIGN_API_KEY.trim();
+    }
+
+    tiktokConnection = new WebcastPushConnection(cleanUser, options);
 
     tiktokConnection.connect()
       .then((state) => {
         console.log(`Connecté au live de @${cleanUser} (Room ID: ${state.roomId})`);
-        socket.emit('tiktok_status', { connected: true, user: cleanUser });
+        io.emit('tiktok_status', { connected: true, user: cleanUser });
 
         tiktokConnection.getAvailableGifts()
           .then((giftList) => {
+            if (!Array.isArray(giftList)) return;
             const formattedGifts = giftList
               .map((g) => ({
                 id: g.id,
@@ -57,7 +68,7 @@ io.on('connection', (socket) => {
       })
       .catch((err) => {
         console.error('Erreur connexion TikTok:', err);
-        socket.emit('tiktok_status', { connected: false, error: err.message });
+        io.emit('tiktok_status', { connected: false, error: err.message });
       });
 
     tiktokConnection.on('chat', (data) => {
@@ -96,7 +107,11 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect_tiktok', () => {
     if (tiktokConnection) {
-      tiktokConnection.disconnect();
+      try {
+        tiktokConnection.disconnect();
+      } catch (e) {
+        console.error('Erreur déconnexion:', e);
+      }
       tiktokConnection = null;
       io.emit('tiktok_status', { connected: false });
     }
