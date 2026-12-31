@@ -1,8 +1,8 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const cors = require('cors');
-const { WebcastPushConnection } = require('tiktok-live-connector');
+import express from 'express';
+import http from 'http';
+import { Server } from 'socket.io';
+import cors from 'cors';
+import { WebcastPushConnection } from 'tiktok-live-connector';
 
 const app = express();
 app.use(cors());
