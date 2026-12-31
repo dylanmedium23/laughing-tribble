@@ -2,7 +2,7 @@ import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
-import { WebcastPushConnection } from 'tiktok-live-connector';
+import { TikTokLiveConnection } from 'tiktok-live-connector';
 
 const app = express();
 app.use(cors());
@@ -42,14 +42,14 @@ io.on('connection', (socket) => {
       options.signApiKey = process.env.SIGN_API_KEY.trim();
     }
 
-    tiktokConnection = new WebcastPushConnection(cleanUser, options);
+    tiktokConnection = new TikTokLiveConnection(cleanUser, options);
 
     tiktokConnection.connect()
       .then((state) => {
         console.log(`Connecté au live de @${cleanUser} (Room ID: ${state.roomId})`);
         io.emit('tiktok_status', { connected: true, user: cleanUser });
 
-        tiktokConnection.getAvailableGifts()
+        tiktokConnection.fetchAvailableGifts()
           .then((giftList) => {
             if (!Array.isArray(giftList)) return;
             const formattedGifts = giftList
